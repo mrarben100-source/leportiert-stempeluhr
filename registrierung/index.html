@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Le Portier — Anmeldung</title>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --border: #dde2f0;
+      --text: #1a1d2e;
+      --muted: #6b7280;
+      --accent: #4361ee;
+      --accent-light: #eef1fd;
+      --green: #16a34a;
+      --green-bg: #f0fdf4;
+      --red: #dc2626;
+      --red-bg: #fef2f2;
+      --orange: #d97706;
+      --font: 'Nunito', system-ui, sans-serif;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 1.2rem 1rem 2rem;
+    }
+    .screen { width: 100%; max-width: 440px; display: none; }
+    .screen.active { display: block; }
+
+    /* HEADER */
+    .logo-bar {
+      text-align: center;
+      padding: 1.2rem 0 1rem;
+      width: 100%; max-width: 440px;
+    }
+    .logo-name { font-size: 1.4rem; font-weight: 900; color: var(--accent); letter-spacing: .01em; }
+    .logo-sub  { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-top: .1rem; }
+
+    /* CARD */
+    .card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 1.5rem 1.25rem;
+      box-shadow: 0 4px 20px rgba(0,0,0,.06);
+      margin-bottom: 1rem;
+    }
+    .card-title {
+      font-size: 1.1rem;
+      font-weight: 900;
+      color: var(--text);
+      margin-bottom: 1rem;
+    }
+
+    /* STEP DOTS */
+    .step-dots { display: flex; justify-content: center; gap: .5rem; margin-bottom: 1rem; }
+    .step-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--border);
+      transition: background .2s;
+    }
+    .step-dot.done   { background: var(--green); }
+    .step-dot.active { background: var(--accent); }
+
+    .section-hint {
+      font-size: .78rem; color: var(--muted); font-weight: 700;
+      text-transform: uppercase; letter-spacing: .05em;
+      margin-bottom: .9rem;
+    }
+
+    /* FIELDS */
+    .field { margin-bottom: .85rem; }
+    .field-row { display: flex; gap: .6rem; }
+    .field-row .field { flex: 1; }
+    .field-label {
+      display: block; font-size: .75rem; font-weight: 800;
+      color: var(--muted); text-transform: uppercase;
+      letter-spacing: .05em; margin-bottom: .3rem;
+    }
+    .field-label .req { color: var(--red); margin-left: .15rem; }
+    .field-label .opt { color: var(--muted); font-weight: 600; font-style: italic; margin-left: .3rem; text-transform: none; letter-spacing: 0; }
+
+    input[type=text], input[type=date], input[type=tel], select {
+      width: 100%;
+      padding: .8rem 1rem;
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      font-family: var(--font);
+      font-size: .95rem;
+      font-weight: 700;
+      color: var(--text);
+      background: #fafbff;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    input::placeholder { color: #b0b5c8; font-weight: 600; }
+
+    /* PIN */
+    .pin-label { font-size: .78rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .4rem; }
+    .pin-row { display: flex; gap: .55rem; justify-content: center; margin-bottom: .5rem; }
+    .pin-digit {
+      width: 60px; height: 66px;
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      font-family: var(--font); font-size: 1.7rem; font-weight: 900;
+      text-align: center; color: var(--text); background: #fafbff;
+      outline: none; transition: border-color .15s;
+      -webkit-text-security: disc;
+      caret-color: var(--accent);
+    }
+    .pin-digit:focus { border-color: var(--accent); background: var(--accent-light); }
+    .pin-hint { font-size: .76rem; color: var(--muted); text-align: center; margin-bottom: .9rem; line-height: 1.4; }
+
+    /* BUTTONS */
+    .btn {
+      width: 100%; padding: .9rem;
+      border: none; border-radius: var(--radius);
+      font-family: var(--font); font-size: 1rem; font-weight: 900;
+      cursor: pointer; transition: opacity .15s, transform .1s;
+      margin-top: .3rem;
+    }
+    .btn:active { transform: scale(.98); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+    .btn-primary  { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--bg); color: var(--text); border: 2px solid var(--border); margin-top: .5rem; }
+
+    /* MESSAGES */
+    .msg {
+      margin-top: .9rem; padding: .75rem 1rem;
+      border-radius: 12px; font-size: .85rem; font-weight: 700;
+      display: none;
+    }
+    .msg.ok  { background: var(--green-bg); color: var(--green); display: block; }
+    .msg.err { background: var(--red-bg);   color: var(--red);   display: block; }
+
+    /* SUCCESS */
+    .success-screen { text-align: center; }
+    .success-icon  { font-size: 3.5rem; margin-bottom: .8rem; }
+    .success-title { font-size: 1.3rem; font-weight: 900; color: var(--green); margin-bottom: .5rem; }
+    .success-sub   { font-size: .88rem; color: var(--muted); line-height: 1.6; }
+    .pin-badge {
+      display: inline-block; background: var(--accent-light);
+      color: var(--accent); font-weight: 900; font-size: 1.5rem;
+      letter-spacing: .25em; padding: .6rem 1.2rem;
+      border-radius: 12px; margin: .8rem 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="logo-bar">
+    <div class="logo-name">Le Portier</div>
+    <div class="logo-sub">Mitarbeiter Registrierung</div>
+  </div>
+
+  <!-- SCHRITT 1 — Persönliche Angaben -->
+  <div class="screen active" id="s1">
+    <div class="card">
+      <div class="card-title">Registrierung</div>
+      <div class="step-dots">
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div>
+        <div class="step-dot"></div>
+      </div>
+      <div class="section-hint">Schritt 1 von 3 — Persönliche Angaben</div>
+
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label">Vorname <span class="req">*</span></label>
+          <input type="text" id="r1Vorname" autocorrect="off" autocapitalize="words" placeholder="Anna">
+        </div>
+        <div class="field">
+          <label class="field-label">Nachname <span class="req">*</span></label>
+          <input type="text" id="r1Nachname" autocorrect="off" autocapitalize="words" placeholder="Muster">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Geburtsdatum <span class="req">*</span></label>
+        <input type="date" id="r1Geburtsdatum">
+      </div>
+
+      <div class="field">
+        <label class="field-label">Zivilstand <span class="req">*</span></label>
+        <select id="r1Zivilstand">
+          <option value="">-- Bitte wählen --</option>
+          <option>Ledig</option>
+          <option>Verheiratet</option>
+          <option>Geschieden</option>
+          <option>Verwitwet</option>
+          <option>Eingetragene Partnerschaft</option>
+        </select>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label">Nationalität <span class="req">*</span></label>
+          <input type="text" id="r1Natio" placeholder="CH / DE / IT" autocorrect="off">
+        </div>
+        <div class="field">
+          <label class="field-label">Ausweis <span class="req">*</span></label>
+          <select id="r1Ausweis">
+            <option value="">-- Bitte wählen --</option>
+            <option>Schweizer/in</option>
+            <option>B-Ausweis</option>
+            <option>C-Ausweis</option>
+            <option>G-Ausweis</option>
+            <option>L-Ausweis</option>
+            <option>F-Ausweis</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="step1Next()">Weiter →</button>
+      <div class="msg" id="msg1"></div>
+    </div>
+  </div>
+
+  <!-- SCHRITT 2 — Adresse & Sozialversicherung -->
+  <div class="screen" id="s2">
+    <div class="card">
+      <div class="card-title">Registrierung</div>
+      <div class="step-dots">
+        <div class="step-dot done"></div>
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div>
+      </div>
+      <div class="section-hint">Schritt 2 von 3 — Adresse &amp; Sozialversicherung</div>
+
+      <div class="field">
+        <label class="field-label">Strasse &amp; Hausnummer <span class="req">*</span></label>
+        <input type="text" id="r2Strasse" placeholder="Musterstrasse 12" autocorrect="off">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label">PLZ <span class="req">*</span></label>
+          <input type="tel" id="r2Plz" placeholder="3000" maxlength="6">
+        </div>
+        <div class="field">
+          <label class="field-label">Ort <span class="req">*</span></label>
+          <input type="text" id="r2Ort" placeholder="Bern" autocorrect="off" autocapitalize="words">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">AHV-Nummer <span class="req">*</span></label>
+        <input type="text" id="r2Ahv" placeholder="756.1234.5678.90" autocorrect="off" inputmode="numeric" maxlength="16" oninput="fmtAhv(this)">
+      </div>
+
+      <div class="field">
+        <label class="field-label">Krankenkasse Grundversicherung <span class="req">*</span></label>
+        <input type="text" id="r2Kk" placeholder="z. B. Helsana, CSS, Swica ..." autocorrect="off" autocapitalize="words">
+      </div>
+
+      <div class="field">
+        <label class="field-label">IBAN (für die Lohnzahlung) <span class="req">*</span></label>
+        <input type="text" id="r2Iban" placeholder="CH93 0076 2011 6238 5295 7" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="42" oninput="fmtIban(this)">
+      </div>
+
+      <div class="field">
+        <label class="field-label">E-Mail-Adresse <span class="req">*</span></label>
+        <input type="text" id="r2Email" inputmode="email" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="name@beispiel.ch">
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label">Kinder (Anzahl) <span class="req">*</span></label>
+          <input type="tel" id="r2Kinder" placeholder="0" maxlength="2">
+        </div>
+        <div class="field">
+          <label class="field-label">Kirchensteuer <span class="req">*</span></label>
+          <select id="r2Kirche">
+            <option value="false">Nein</option>
+            <option value="true">Ja</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="step2Next()">Weiter →</button>
+      <button class="btn btn-secondary" onclick="showScreen('s1')">← Zurück</button>
+      <div class="msg" id="msg2"></div>
+    </div>
+  </div>
+
+  <!-- SCHRITT 3 — PIN -->
+  <div class="screen" id="s3">
+    <div class="card">
+      <div class="card-title">Registrierung</div>
+      <div class="step-dots">
+        <div class="step-dot done"></div>
+        <div class="step-dot done"></div>
+        <div class="step-dot active"></div>
+      </div>
+      <div class="section-hint">Schritt 3 von 3 — PIN festlegen</div>
+
+      <p style="font-size:.9rem;color:var(--text);font-weight:700;text-align:center;margin-bottom:.9rem;">
+        Wähle deinen persönlichen 4-stelligen PIN.<br>
+        <span style="font-size:.8rem;color:var(--muted);font-weight:600;">Diesen PIN brauchst du täglich zum Einstempeln.</span>
+      </p>
+
+      <div class="pin-label" style="text-align:center;">PIN wählen</div>
+      <div class="pin-row">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rp0">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rp1">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rp2">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rp3">
+      </div>
+
+      <div class="pin-label" style="text-align:center;margin-top:.4rem;">PIN bestätigen</div>
+      <div class="pin-row">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rpc0">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rpc1">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rpc2">
+        <input class="pin-digit" type="tel" maxlength="1" inputmode="numeric" id="rpc3">
+      </div>
+      <div class="pin-hint">⚠️ Merke dir deinen PIN gut — er wird nach der Registrierung nicht mehr angezeigt.</div>
+
+      <button class="btn btn-primary" id="submitBtn" onclick="submitReg()">Jetzt registrieren ✓</button>
+      <button class="btn btn-secondary" onclick="showScreen('s2')">← Zurück</button>
+      <div class="msg" id="msg3"></div>
+    </div>
+  </div>
+
+  <!-- ERFOLG -->
+  <div class="screen" id="sDone">
+    <div class="card success-screen">
+      <div class="success-icon">🎉</div>
+      <div class="success-title">Willkommen bei Le Portier!</div>
+      <div class="success-sub">
+        <span id="doneText"></span><br><br>
+        Dein PIN:<br>
+        <span class="pin-badge" id="donePinBadge"></span><br>
+        Bitte merke ihn dir gut — du brauchst ihn täglich zum Einstempeln.<br><br>
+        <strong>Du kannst diese Seite jetzt schliessen.</strong>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SUPA_URL = "https://kkpuysjkixsddrsxpdrm.supabase.co";
+    const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtrcHV5c2praXhzZGRyc3hwZHJtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk3MjI3NDksImV4cCI6MjA5NTI5ODc0OX0.dqsIQ2nUOyX3DJsqfWW2VgYPksoF2ZmhYkgm9wSmOEM";
+
+    // ── Hilfsfunktionen ──────────────────────────────────────────
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      window.scrollTo(0, 0);
+    }
+
+    function showMsg(id, text, type) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'msg ' + type;
+    }
+
+    function cap(str) {
+      if (!str) return '';
+      return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    // AHV Formatierung 756.XXXX.XXXX.XX
+    function fmtAhv(el) {
+      let v = el.value.replace(/\D/g, '');
+      if (v.length > 13) v = v.slice(0, 13);
+      let out = '';
+      if (v.length > 0)  out += v.slice(0, 3);
+      if (v.length > 3)  out += '.' + v.slice(3, 7);
+      if (v.length > 7)  out += '.' + v.slice(7, 11);
+      if (v.length > 11) out += '.' + v.slice(11);
+      el.value = out;
+    }
+
+    // IBAN / E-Mail
+    function normIban(v) { return (v||'').replace(/\s+/g,'').toUpperCase(); }
+    function fmtIban(el) {
+      const v = normIban(el.value).replace(/[^A-Z0-9]/g,'').slice(0,34);
+      el.value = v.replace(/(.{4})/g,'$1 ').trim();
+    }
+    function validIban(raw) {
+      const v = normIban(raw);
+      if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(v)) return false;
+      if ((v.startsWith('CH') || v.startsWith('LI')) && v.length !== 21) return false;
+      const r = v.slice(4) + v.slice(0,4);
+      let rem = 0;
+      for (const ch of r) {
+        const d = (ch >= 'A' && ch <= 'Z') ? String(ch.charCodeAt(0) - 55) : ch;
+        for (const c of d) rem = (rem * 10 + Number(c)) % 97;
+      }
+      return rem === 1;
+    }
+    function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((v||'').trim()); }
+
+    function validAhv(v) {
+      return /^756\.\d{4}\.\d{4}\.\d{2}$/.test(v);
+    }
+
+    // PIN-Felder: Auto-Weitersprung
+    function setupPinRow(ids) {
+      ids.forEach((id, i) => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', () => {
+          if (el.value.length > 1) el.value = el.value.slice(-1);
+          if (el.value && i < ids.length - 1) document.getElementById(ids[i+1]).focus();
+        });
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Backspace' && !el.value && i > 0) document.getElementById(ids[i-1]).focus();
+        });
+      });
+    }
+    setupPinRow(['rp0','rp1','rp2','rp3']);
+    setupPinRow(['rpc0','rpc1','rpc2','rpc3']);
+
+    function getPin(ids) { return ids.map(id => document.getElementById(id).value).join(''); }
+
+    // ── Zwischenspeicher ─────────────────────────────────────────
+    let _step1 = {}, _step2 = {};
+
+    // ── Schritt 1 ────────────────────────────────────────────────
+    function step1Next() {
+      const vorname  = document.getElementById('r1Vorname').value.trim();
+      const nachname = document.getElementById('r1Nachname').value.trim();
+      const geburtsdatum = document.getElementById('r1Geburtsdatum').value;
+
+      const zivilstand    = document.getElementById('r1Zivilstand').value;
+      const natio         = document.getElementById('r1Natio').value.trim();
+      const ausweis       = document.getElementById('r1Ausweis').value;
+
+      if (!vorname)       return showMsg('msg1', 'Bitte Vorname eingeben.', 'err');
+      if (!nachname)      return showMsg('msg1', 'Bitte Nachname eingeben.', 'err');
+      if (!geburtsdatum)  return showMsg('msg1', 'Bitte Geburtsdatum eingeben.', 'err');
+      if (!zivilstand)    return showMsg('msg1', 'Bitte Zivilstand auswählen.', 'err');
+      if (!natio)         return showMsg('msg1', 'Bitte Nationalität eingeben.', 'err');
+      if (!ausweis)       return showMsg('msg1', 'Bitte Ausweis auswählen.', 'err');
+
+      _step1 = {
+        vorname:           cap(vorname),
+        nachname:          cap(nachname),
+        geburtsdatum:      geburtsdatum,
+        zivilstand:        zivilstand,
+        nationalitaet:     natio,
+        auslaenderausweis: ausweis
+      };
+      showScreen('s2');
+    }
+
+    // ── Schritt 2 ────────────────────────────────────────────────
+    function step2Next() {
+      const strasse  = document.getElementById('r2Strasse').value.trim();
+      const plz      = document.getElementById('r2Plz').value.trim();
+      const ort      = document.getElementById('r2Ort').value.trim();
+      const ahv      = document.getElementById('r2Ahv').value.trim();
+      const kk       = document.getElementById('r2Kk').value.trim();
+      const kinder   = document.getElementById('r2Kinder').value.trim();
+      const iban     = normIban(document.getElementById('r2Iban').value);
+      const email    = document.getElementById('r2Email').value.trim();
+
+      if (!strasse)  return showMsg('msg2', 'Bitte Strasse & Hausnummer eingeben.', 'err');
+      if (!plz)      return showMsg('msg2', 'Bitte PLZ eingeben.', 'err');
+      if (!ort)      return showMsg('msg2', 'Bitte Ort eingeben.', 'err');
+      if (!ahv)      return showMsg('msg2', 'Bitte AHV-Nummer eingeben.', 'err');
+      if (!validAhv(ahv)) {
+        return showMsg('msg2', 'AHV-Nummer muss Format 756.XXXX.XXXX.XX haben.', 'err');
+      }
+      if (!kk)       return showMsg('msg2', 'Bitte Krankenkasse eingeben.', 'err');
+      if (!iban)     return showMsg('msg2', 'Bitte IBAN eingeben.', 'err');
+      if (!validIban(iban)) return showMsg('msg2', 'Die IBAN ist ungültig. Bitte nochmals prüfen.', 'err');
+      if (!email)    return showMsg('msg2', 'Bitte E-Mail-Adresse eingeben.', 'err');
+      if (!validEmail(email)) return showMsg('msg2', 'Die E-Mail-Adresse ist ungültig.', 'err');
+      if (kinder === '') return showMsg('msg2', 'Bitte Anzahl Kinder eingeben (0 wenn keine).', 'err');
+
+      _step2 = {
+        strasse:       strasse,
+        plz:           plz,
+        ort:           ort,
+        ahv_nr:        ahv,
+        krankenkasse:  kk,
+        iban:          iban,
+        email:         email,
+        kinder_anzahl: parseInt(kinder) || 0,
+        kirchensteuer: document.getElementById('r2Kirche').value === 'true'
+      };
+      showScreen('s3');
+    }
+
+    // ── Schritt 3 — Registrierung absenden ───────────────────────
+    async function submitReg() {
+      const pin  = getPin(['rp0','rp1','rp2','rp3']);
+      const pinC = getPin(['rpc0','rpc1','rpc2','rpc3']);
+
+      if (pin.length < 4)   return showMsg('msg3', 'Bitte alle 4 PIN-Stellen ausfüllen.', 'err');
+      if (pin !== pinC)     return showMsg('msg3', 'Die PINs stimmen nicht überein.', 'err');
+
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = '...';
+
+      try {
+        const r = await supaFetch('/rest/v1/rpc/ma_register', 'POST', { p_data: { ..._step1, ..._step2, pin } });
+        if (r && r.error) {
+          const M = {
+            DUPLICATE: `${_step1.vorname} ${_step1.nachname} ist bereits registriert. Wende dich an den Abteilungsleiter.`,
+            PIN_TAKEN: 'Dieser PIN ist bei gleichem Vornamen schon vergeben. Bitte einen anderen PIN wählen.',
+            LIMIT:     'Zu viele Registrierungen. Bitte später nochmals versuchen oder den Abteilungsleiter fragen.',
+            BAD_IBAN:  'Die IBAN ist ungültig.', BAD_EMAIL: 'Die E-Mail-Adresse ist ungültig.',
+            AHV:       'Die AHV-Nummer ist ungültig.', PIN: 'Der PIN muss aus 4 Ziffern bestehen.', NAME: 'Bitte Vor- und Nachname angeben.'
+          };
+          showMsg('msg3', M[r.error] || 'Registrierung nicht möglich.', 'err');
+          btn.disabled = false;
+          btn.textContent = 'Jetzt registrieren ✓';
+          return;
+        }
+
+        // Erfolg
+        document.getElementById('doneText').textContent =
+          `${_step1.vorname} ${_step1.nachname} wurde erfolgreich registriert.`;
+        document.getElementById('donePinBadge').textContent = pin;
+        showScreen('sDone');
+
+      } catch(e) {
+        showMsg('msg3', 'Fehler: ' + e.message, 'err');
+        btn.disabled = false;
+        btn.textContent = 'Jetzt registrieren ✓';
+      }
+    }
+
+    // ── Supabase Fetch ────────────────────────────────────────────
+    async function supaFetch(path, method = 'GET', body = null) {
+      const opts = {
+        method,
+        headers: {
+          'apikey':        SUPA_KEY,
+          'Authorization': 'Bearer ' + SUPA_KEY,
+          'Content-Type':  'application/json',
+          'Prefer':        ''
+        }
+      };
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(SUPA_URL + path, opts);
+      if (!res.ok) throw new Error(await res.text());
+      return res.status === 204 ? null : res.json();
+    }
+  </script>
+</body>
+</html>
