@@ -510,6 +510,32 @@
     return res.status === 204 ? null : res.json();
   }
 
+  // ── Sichere Datenbank-Aufrufe (Name+PIN werden bei jedem Aufruf vom Server geprüft) ──
+  const APP_VERSION='2026-12-14-sec1';
+  async function rpc(fn, args, soft) {
+    const body = Object.assign({ p_id: currentMA && currentMA.id, p_pin: currentMA && currentMA.pin }, args||{});
+    const r = await supaFetch('/rest/v1/rpc/'+fn, 'POST', body);
+    if (r && r.error) {
+      if (r.error==='AUTH')   { showToast('Bitte neu anmelden','warn'); doLogout(); }
+      if (r.error==='LOCKED') { showToast('Zu viele Versuche – bitte kurz warten','err'); doLogout(); }
+      if (!soft || r.error==='AUTH' || r.error==='LOCKED') { const e=new Error(r.error); e.code=r.error; throw e; }
+    }
+    return r;
+  }
+  // Station aktualisiert sich selbst: nur wenn niemand angemeldet ist
+  async function checkUpdate() {
+    try {
+      if (typeof currentMA!=='undefined' && currentMA) return;
+      const lv=document.getElementById('loginVorname'); if (lv && lv.value) return;
+      const r = await fetch(location.pathname+'?_='+Date.now(), {cache:'no-store'});
+      const t = await r.text();
+      const m = t.match(/const APP_VERSION='([^']+)'/);
+      if (m && m[1]!==APP_VERSION) location.reload();
+    } catch(e) {}
+  }
+  setInterval(checkUpdate, 5*60*1000);
+  try { supaFetch('/rest/v1/rpc/app_ping','POST',{p_version:APP_VERSION}).catch(function(){}); } catch(e) {}
+
   // PIN helpers
   function getPin(prefix) {
     return [0,1,2,3].map(i => document.getElementById(prefix+i).value).join('');
@@ -547,9 +573,10 @@
     if (pin.length < 4) { showToast('Bitte PIN eingeben!', 'warn'); return; }
     const vorname = norm(raw);
     try {
-      const res = await supaFetch('/rest/v1/mitarbeiter?vorname=ilike.'+encodeURIComponent(vorname)+'&pin=eq.'+pin+'&select=*&limit=1');
-      if (!res || res.length===0) { showToast('Name oder PIN falsch!', 'err'); clearPin('lp'); return; }
-      currentMA = res[0];
+      const res = await supaFetch('/rest/v1/rpc/ma_login','POST',{p_vorname:vorname,p_pin:pin,p_version:APP_VERSION});
+      if (res && res.error==='LOCKED') { showToast('Zu viele Versuche – bitte kurz warten','err'); clearPin('lp'); return; }
+      if (!res || !res.ma) { showToast('Name oder PIN falsch!', 'err'); clearPin('lp'); return; }
+      currentMA = res.ma;
       saveSession(currentMA);
       enterStempel();
     } catch(e) { showToast('Verbindungsfehler', 'warn'); }
@@ -562,6 +589,7 @@
     document.getElementById('loginVorname').value=''; clearPin('lp');
     document.getElementById('bIban').value=''; document.getElementById('bEmail').value='';
     showScreen('screenLogin');
+    setTimeout(checkUpdate, 1500);
   }
 
   // ── Pflichtangaben: IBAN + E-Mail (ohne diese kein Stempeln) ────────
@@ -588,8 +616,8 @@
   // Liest IBAN/E-Mail frisch aus der DB (die Browser-Session kann veraltet sein).
   // true = beide vorhanden und gültig; sonst wird die Maske vorbefüllt und false geliefert.
   async function checkBank() {
-    const r = await supaFetch('/rest/v1/mitarbeiter?id=eq.'+currentMA.id+'&select=iban,email&limit=1');
-    const row = (r && r[0]) || {};
+    const r = await rpc('ma_get');
+    const row = (r && r.ma) || {};
     if (validIban(row.iban) && validEmail(row.email)) {
       currentMA = {...currentMA, iban: row.iban, email: row.email};
       saveSession(currentMA);
@@ -616,7 +644,7 @@
     const btn = document.getElementById('bBtn');
     btn.disabled = true;
     try {
-      await supaFetch('/rest/v1/mitarbeiter?id=eq.'+currentMA.id, 'PATCH', { iban, email, geaendert_am: new Date().toISOString() });
+      await rpc('ma_update', { p_data: { iban, email } });
       // Kontrolle: wirklich gespeichert?
       if (await checkBank()) {
         bankOk = true;
@@ -716,8 +744,8 @@
       geaendert_am:      new Date().toISOString()
     };
     try {
-      await supaFetch('/rest/v1/mitarbeiter?id=eq.'+currentMA.id, 'PATCH', updated);
-      currentMA = {...currentMA, ...updated};
+      const upd = await rpc('ma_update', { p_data: updated });
+      currentMA = upd.ma ? upd.ma : {...currentMA, ...updated};
       saveSession(currentMA);
       document.getElementById('stempelName').textContent = currentMA.vorname;
       showToast('Gespeichert!', 'ok');
@@ -743,23 +771,18 @@
     setLoading(true);
     try {
 
-      const now=new Date();
-      const today=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
-      const time=pad(now.getHours())+':'+pad(now.getMinutes());
-      const yest=new Date(now); yest.setDate(yest.getDate()-1);
-      const yesterday=yest.getFullYear()+'-'+pad(yest.getMonth()+1)+'-'+pad(yest.getDate());
-
       if (type==='in') {
-        const ex = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(name)+'&datum=eq.'+today+'&out_time=is.null&select=id');
-        if (ex && ex.length>0) { showToast(name+' ist bereits eingestempelt!','warn'); setLoading(false); return; }
-        await supaFetch('/rest/v1/stamps','POST',{name,datum:today,in_time:time});
-        showToast('Hallo '+name+'! Eingestempelt um '+time,'ok');
+        const r = await rpc('stamp_in', {}, true);
+        if (r.error==='ALREADY') { showToast(name+' ist bereits eingestempelt!','warn'); setLoading(false); return; }
+        if (r.error==='BANK')    { setLoading(false); enterStempel(); return; }
+        if (r.error) { showToast('Fehler beim Stempeln','err'); setLoading(false); return; }
+        showToast('Hallo '+name+'! Eingestempelt um '+r.time,'ok');
       } else {
-        let ex = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(name)+'&datum=eq.'+today+'&out_time=is.null&select=id&order=id.desc&limit=1');
-        if (!ex || ex.length===0) ex = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(name)+'&datum=eq.'+yesterday+'&out_time=is.null&select=id&order=id.desc&limit=1');
-        if (!ex || ex.length===0) { showToast(name+' ist nicht eingestempelt!','warn'); setLoading(false); return; }
-        await supaFetch('/rest/v1/stamps?id=eq.'+ex[0].id,'PATCH',{out_time:time});
-        showToast('Tschuess '+name+'! Ausgestempelt um '+time,'bye');
+        const r = await rpc('stamp_out', {}, true);
+        if (r.error==='NOT_IN') { showToast(name+' ist nicht eingestempelt!','warn'); setLoading(false); return; }
+        if (r.error==='BANK')   { setLoading(false); enterStempel(); return; }
+        if (r.error) { showToast('Fehler beim Stempeln','err'); setLoading(false); return; }
+        showToast('Tschuess '+name+'! Ausgestempelt um '+r.time,'bye');
       }
       await loadMonthHours();
       await checkAktivStatus();
@@ -775,7 +798,7 @@
     const months=['Januar','Februar','Maerz','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
     try {
       const lastDayM = new Date(Number(y), now.getMonth()+1, 0).getDate();
-      const recs = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(name)+'&datum=gte.'+y+'-'+m+'-01&datum=lte.'+y+'-'+m+'-'+String(lastDayM).padStart(2,'0')+'&select=in_time,out_time');
+      const recs = (await rpc('stamp_list', { p_von: y+'-'+m+'-01', p_bis: y+'-'+m+'-'+String(lastDayM).padStart(2,'0') })).rows;
       let totalMin=0,shifts=0;
       recs.forEach(r=>{const b=calcBrutto(r.in_time,r.out_time);if(b){totalMin+=b;shifts++;}});
       document.getElementById('hoursTitle').textContent  = 'Meine Stunden - '+months[now.getMonth()]+' '+y;
@@ -805,7 +828,7 @@
     document.getElementById('bstOkCard').style.display = 'none';
     document.getElementById('bstAbgelehntCard').style.display = 'none';
     try {
-      const res = await supaFetch('/rest/v1/stundenzettel_bestaetigung?ma_id=eq.'+currentMA.id+'&monat=eq.'+str+'&select=id,status,kommentar&limit=1');
+      const r0 = await rpc('sz_get', { p_monat: str }); const res = r0.row ? [r0.row] : [];
       if (res && res.length > 0) {
         const eintrag = res[0];
         if (eintrag.status === 'abgelehnt') {
@@ -843,7 +866,7 @@
       const lastDay = new Date(yNum, mNum, 0).getDate(); // echtes Monatsende
       const dateFrom = str + '-01';
       const dateTo   = str + '-' + String(lastDay).padStart(2,'0');
-      const recs = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(currentMA.vorname)+'&datum=gte.'+dateFrom+'&datum=lte.'+dateTo+'&select=datum,in_time,out_time&order=datum');
+      const recs = (await rpc('stamp_list', { p_von: dateFrom, p_bis: dateTo })).rows;
       let totalMin = 0;
       if (!recs || recs.length === 0) {
         document.getElementById('bstTable').innerHTML = '<div style="text-align:center;color:var(--muted);padding:1rem;">Keine Einträge für '+name+'</div>';
@@ -876,13 +899,7 @@
     if (!currentMA) return;
     const { str, name } = getPrevMonthStr();
     try {
-      // Zuerst prüfen ob schon ein Eintrag existiert (z.B. war vorher abgelehnt)
-      const ex = await supaFetch('/rest/v1/stundenzettel_bestaetigung?ma_id=eq.'+currentMA.id+'&monat=eq.'+str+'&select=id&limit=1');
-      if (ex && ex.length > 0) {
-        await supaFetch('/rest/v1/stundenzettel_bestaetigung?id=eq.'+ex[0].id,'PATCH',{ status: 'bestaetigt', kommentar: null, bestaetigt_am: new Date().toISOString() });
-      } else {
-        await supaFetch('/rest/v1/stundenzettel_bestaetigung','POST',{ ma_id: currentMA.id, monat: str, status: 'bestaetigt' });
-      }
+      await rpc('sz_set', { p_monat: str, p_status: 'bestaetigt', p_kommentar: null });
       showToast(name + ' bestätigt! ✓', 'ok');
       enterStempel();
     } catch(e) { showToast('Fehler beim Bestätigen','err'); }
@@ -894,12 +911,7 @@
     if (!kommentar) { showToast('Bitte Grund eingeben!', 'warn'); return; }
     const { str, name } = getPrevMonthStr();
     try {
-      const ex = await supaFetch('/rest/v1/stundenzettel_bestaetigung?ma_id=eq.'+currentMA.id+'&monat=eq.'+str+'&select=id&limit=1');
-      if (ex && ex.length > 0) {
-        await supaFetch('/rest/v1/stundenzettel_bestaetigung?id=eq.'+ex[0].id,'PATCH',{ status: 'abgelehnt', kommentar, bestaetigt_am: new Date().toISOString() });
-      } else {
-        await supaFetch('/rest/v1/stundenzettel_bestaetigung','POST',{ ma_id: currentMA.id, monat: str, status: 'abgelehnt', kommentar });
-      }
+      await rpc('sz_set', { p_monat: str, p_status: 'abgelehnt', p_kommentar: kommentar });
       showToast('Ablehnung gesendet. Admin wird informiert.', 'ok');
       hideAblehnungForm();
       enterStempel();
@@ -921,10 +933,7 @@
     const yesterday = yest.getFullYear()+'-'+pad(yest.getMonth()+1)+'-'+pad(yest.getDate());
     try {
       // Suche offenen Eintrag (heute oder gestern für Nachtschicht)
-      let ex = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(name)+'&datum=eq.'+today+'&out_time=is.null&select=id,in_time&order=id.desc&limit=1');
-      if (!ex || ex.length===0) {
-        ex = await supaFetch('/rest/v1/stamps?name=ilike.'+encodeURIComponent(name)+'&datum=eq.'+yesterday+'&out_time=is.null&select=id,in_time&order=id.desc&limit=1');
-      }
+      const st = await rpc('stamp_status'); const ex = st.open ? [st.open] : [];
       if (ex && ex.length>0 && ex[0].in_time) {
         aktivInTime = ex[0].in_time;
         showAktivCard(aktivInTime);
@@ -1021,7 +1030,7 @@
   async function loadZeitkorrekturHistory() {
     if (!currentMA) return;
     try {
-      const recs = await supaFetch('/rest/v1/zeitkorrekturen?ma_id=eq.'+currentMA.id+'&select=*&order=erstellt_am.desc&limit=10');
+      const recs = (await rpc('zk_list')).rows;
       const card = document.getElementById('zkHistoryCard');
       const list = document.getElementById('zkHistoryList');
       if (!recs || recs.length===0) { card.style.display='none'; return; }
@@ -1054,14 +1063,7 @@
     if (!in_time && !out_time) { showToast('Bitte mindestens eine Zeit angeben!','warn'); return; }
     if (!kommentar) { showToast('Bitte eine Begründung eingeben!','warn'); return; }
     try {
-      await supaFetch('/rest/v1/zeitkorrekturen','POST',{
-        ma_id: currentMA.id,
-        datum,
-        in_time:  in_time||null,
-        out_time: out_time||null,
-        kommentar,
-        status: 'offen'
-      });
+      await rpc('zk_add', { p_datum: datum, p_in: in_time, p_out: out_time, p_kommentar: kommentar });
       showToast('Korrektur eingereicht! Admin wird benachrichtigt.','ok');
       document.getElementById('zkKommentar').value='';
       document.getElementById('zkIn').value='';
@@ -1084,18 +1086,14 @@
       // Schichten ab heute laden (4 Wochen voraus)
       const future = new Date(); future.setDate(future.getDate()+28);
       const futureStr = future.toISOString().slice(0,10);
-      const schichten = await supaFetch(
-        '/rest/v1/schichten?datum=gte.'+today+'&datum=lte.'+futureStr+'&order=datum.asc,start_time.asc&select=*'
-      );
+      const pl = await rpc('plan_list'); const schichten = pl.schichten;
       if (!schichten || schichten.length===0) {
         el.innerHTML = '<div style="text-align:center;color:var(--muted);padding:1.5rem;font-size:.85rem;">Keine Schichten geplant.</div>';
         return;
       }
       // Meine Verfügbarkeiten laden
       const ids = schichten.map(s=>s.id).join(',');
-      const verfuegbar = await supaFetch(
-        '/rest/v1/verfuegbarkeit?ma_id=eq.'+currentMA.id+'&schicht_id=in.('+ids+')&select=*'
-      );
+      const verfuegbar = pl.verf;
       const verfMap = {};
       (verfuegbar||[]).forEach(v => { verfMap[v.schicht_id] = v; });
 
@@ -1162,25 +1160,7 @@
 
   async function setVerfuegbarkeit(schichtId, kann) {
     try {
-      // Prüfen ob Eintrag schon existiert
-      const existing = await supaFetch(
-        '/rest/v1/verfuegbarkeit?ma_id=eq.'+currentMA.id+'&schicht_id=eq.'+schichtId+'&select=id&limit=1'
-      );
-      if (existing && existing.length > 0) {
-        // Update
-        await supaFetch(
-          '/rest/v1/verfuegbarkeit?id=eq.'+existing[0].id,
-          'PATCH',
-          { kann }
-        );
-      } else {
-        // Insert
-        await supaFetch('/rest/v1/verfuegbarkeit', 'POST', {
-          ma_id: currentMA.id,
-          schicht_id: schichtId,
-          kann
-        });
-      }
+      await rpc('plan_set', { p_schicht: schichtId, p_kann: kann });
       showToast(kann ? '✓ Als "Kann" gespeichert' : '✗ Als "Kann nicht" gespeichert', kann ? 'ok' : 'warn');
       await loadArbeitsplan();
     } catch(e) {
